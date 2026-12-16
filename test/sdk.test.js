@@ -323,3 +323,22 @@ test("a pasted image lands at the caret once the chrome confirms where it was sa
   assert.equal(row.before, "Before the image.");
   assert.match(row.after_html, /<img src="assets\/design-paste-1\.png"/);
 });
+
+test("an edit inside highlighted code reports the code, not the highlight spans", { skip }, async () => {
+  const { window, document, posts, fromChrome } = await bootSdk(
+    '<h2>Code</h2><pre><code class="language-ts"><span data-eh-hl class="hljs-keyword">const</span> a = <span data-eh-hl class="hljs-number">1</span>\n</code></pre>'
+  );
+  const num = document.querySelector(".hljs-number");
+  num.dispatchEvent(new window.MouseEvent("mouseover", { bubbles: true }));
+  num.dispatchEvent(new window.Event("beforeinput", { bubbles: true }));
+  num.textContent = "2";
+  num.dispatchEvent(new window.Event("input", { bubbles: true }));
+  fromChrome({ type: "eh:flush" });
+
+  const edit = posts.find((m) => m.type === "eh:edit");
+  assert.equal(edit.before, "const a = 1\n");
+  assert.equal(edit.after, "const a = 2\n");
+  assert.ok(!/data-eh-hl|hljs/.test(edit.before_html), edit.before_html);
+  assert.ok(!/data-eh-hl|hljs/.test(edit.after_html), edit.after_html);
+  assert.match(edit.after_html, /const a = 2/);
+});

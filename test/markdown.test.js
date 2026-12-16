@@ -57,6 +57,59 @@ test("renderMarkdownPage produces a full document from gfm source", () => {
   assert.match(html, /<title>plan\.md<\/title>/);
 });
 
+const docOf = (html) => new JSDOM(html).window.document;
+
+test("code fences are syntax-highlighted by language, and their text is unchanged", () => {
+  const src = "```ts\nconst a: number = 1\n```\n\n```markdown\n# not colored\n```\n\n```\nplain\n```\n\n```nosuchlang\nx\n```\n";
+  const doc = docOf(renderMarkdownPage(src, "/x/plan.md"));
+  const [ts, md, plain, unknown] = doc.querySelectorAll("pre");
+  assert.ok(ts.querySelector("span.hljs-keyword[data-eh-hl]"), "ts keywords are colored");
+  assert.equal(ts.textContent, "const a: number = 1\n");
+  assert.equal(md.querySelector("span"), null, "markdown fences stay plain");
+  assert.equal(plain.querySelector("span"), null);
+  assert.equal(unknown.querySelector("span"), null);
+  assert.equal(unknown.textContent, "x\n");
+});
+
+test("diff fences color lines by kind and keep the exact source text", () => {
+  const diff = "@@ imports\n import { a } from \"a\"\n-const x = 1\n+const x = 2\n\n context";
+  const src = `### src/models/MapObject.ts\n\n\`\`\`diff\n${diff}\n\`\`\`\n`;
+  const doc = docOf(renderMarkdownPage(src, "/x/plan.md"));
+  const pre = doc.querySelector("pre.diff");
+  assert.ok(pre, "diff fences get the diff layout");
+  assert.equal(pre.textContent, `${diff}\n`, "anchoring and edits see the fence source");
+  const kinds = [...pre.querySelectorAll(".dl")].map((el) => el.className.replace("dl dl-", ""));
+  assert.deepEqual(kinds, ["hunk", "ctx", "del", "add", "ctx", "ctx"]);
+  assert.ok(pre.querySelector(".dl-add .hljs-keyword"), "the heading's .ts path turns on TypeScript colors");
+});
+
+test("a diff's language comes from the fence, the diff header, the paragraph, or the heading", () => {
+  const colored = (src) => !!docOf(renderMarkdownPage(src, "/x/p.md")).querySelector("pre.diff .hljs-keyword");
+  const body = "```diff\n+const x = 1\n```\n";
+  assert.equal(colored(`## Notes\n\n${body}`), false, "no path anywhere: line colors only");
+  assert.equal(colored(`## Notes\n\n${body.replace("diff", "diff ts")}`), true, "fence hint");
+  assert.equal(colored(`## Notes\n\n**\`src/a.ts\`**\n\n${body}`), true, "paragraph right before");
+  assert.equal(colored(`### lib/a.js\n\nIntro.\n\n${body}`), true, "nearest heading");
+  const git = "```diff\ndiff --git a/x.py b/x.py\n--- a/x.py\n+++ b/x.py\n@@ -1 +1 @@\n-def f(): pass\n+def g(): pass\n```\n";
+  const doc = docOf(renderMarkdownPage(git, "/x/p.md"));
+  assert.ok(doc.querySelector(".dl-add .hljs-keyword"), "git header names a .py file");
+  assert.equal(doc.querySelectorAll(".dl-meta").length, 3);
+});
+
+test("multi-line tokens stay colored on every line of a diff", () => {
+  const src = "```diff ts\n+/**\n+ * Docs\n+ */\n+const a = 1\n```\n";
+  const doc = docOf(renderMarkdownPage(src, "/x/p.md"));
+  const lines = [...doc.querySelectorAll(".dl-add")];
+  assert.ok(lines.slice(0, 3).every((l) => l.querySelector(".hljs-comment")), "each comment line is a comment");
+  assert.ok(!lines[3].querySelector(".hljs-comment"));
+});
+
+test("code blocks break out wider than prose", () => {
+  const html = renderMarkdownPage("# a\n", "/x/p.md");
+  assert.match(html, /main \{ max-width: 72ch/);
+  assert.match(html, /main > pre \{[^}]*180ch/);
+});
+
 test("raw HTML in markdown is visible but never active", () => {
   const html = renderMarkdownPage(
     "# Hi\n\n<script>alert(1)</script>\n\n<img src=x onerror=alert(2)>\n\n<iframe src=\"https://evil.example\"></iframe>\n\n<svg onload=alert(3)><circle /></svg>\n\n<div>Kept text</div>\n\n[Bad link](javascript:alert(4))\n\n![Bad image](data:text/html,bad)\n",
@@ -161,7 +214,7 @@ test.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 test("a mermaid fence renders as a diagram with a lazy loader; other fences stay code", () => {
   const withDiagram = renderMarkdownPage("# Flow\n\n```mermaid\ngraph TD; A-->B;\n```\n\n```js\nconst x = 1;\n```\n", "/x/flow.md");
   assert.match(withDiagram, /<div class="diagram" data-block="Diagram"><pre class="mermaid">graph TD; A--&gt;B;<\/pre><\/div>/);
-  assert.match(withDiagram, /<pre><code class="language-js">const x = 1;/);
+  assert.match(withDiagram, /<pre><code class="language-js"><span data-eh-hl class="hljs-keyword">const<\/span> x = /);
   assert.match(withDiagram, /<script type="module" data-eh-diagram>/);
   assert.match(withDiagram, /cdn\.jsdelivr\.net\/npm\/mermaid@11\.17\.2\/dist\/mermaid\.esm\.min\.mjs/);
   assert.match(withDiagram, /securityLevel: "strict"/);

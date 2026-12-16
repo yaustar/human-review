@@ -6,6 +6,15 @@ Edit HTML and Markdown files directly, leave comments like a Google Doc, and sen
 
 https://github.com/user-attachments/assets/7cab09c9-eaa0-4e8b-984d-2925e810b5c2
 
+## Changes from the original
+
+This is a fork of [petergyang/human-review](https://github.com/petergyang/human-review). The changes make code easier to read when you review a Markdown plan or report full of diffs and snippets.
+
+- **Wider code blocks.** Code blocks widen to 180 columns, centered. In a narrower window they shrink to fit inside it. Prose stays at 72 characters per line, and longer code lines scroll sideways inside their block.
+- **Syntax highlighting.** Fenced code is colored by its language (`ts`, `bash`, `py`, and so on) with [highlight.js](https://highlightjs.org) and GitHub's light colors. Highlighting runs when the page renders, so it works offline. `markdown`, `text`, and unlabeled fences stay plain.
+- **Readable diffs.** In a `diff` fence, added lines are green, removed lines are red, and `@@` hunk headers are blue. The code inside each line is colored too. The language comes from the diff's own `+++ b/` header, a hint on the fence (`diff ts`), a file path in the paragraph just before the block, or the nearest heading above it, in that order.
+- **Comments and edits work as before.** Highlighting doesn't change a code block's text, so comments anchor to the same spot. When you edit code, the agent gets the code without the color markup.
+
 ## Problem
 
 Giving AI feedback on files in chat is painful.

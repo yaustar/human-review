@@ -506,7 +506,9 @@ const serialize = () => serializeDocument(document);
 function blockHtml(el) {
   const clone = el.cloneNode(true);
   clone.querySelectorAll(`[${UI_ATTR}]`).forEach((n) => n.remove());
-  clone.querySelectorAll(`mark[${MARK_ATTR}]`).forEach((mark) => {
+  // Review marks and rendered-Markdown code highlighting are presentation, not
+  // content; unwrap both so an edit's HTML shows what the human changed.
+  clone.querySelectorAll(`mark[${MARK_ATTR}], span[data-eh-hl]`).forEach((mark) => {
     const parent = mark.parentNode;
     if (!parent) return;
     while (mark.firstChild) parent.insertBefore(mark.firstChild, mark);
